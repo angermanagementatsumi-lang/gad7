@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GAD-7 自動採点</title>
+  <style>
+    :root { --bg:#0b0b0c; --panel:#151618; --muted:#8b8f98; --text:#f3f4f6; --accent:#4f46e5; --ok:#10b981; --warn:#f59e0b; --bad:#ef4444; }
+    html,body { height:100%; background:var(--bg); color:var(--text); font-family: system-ui, -apple-system, Segoe UI, Roboto, Noto Sans JP, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji"; }
+    .container { max-width: 900px; margin: 24px auto; padding: 0 16px; }
+    .card { background: linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.02)); border:1px solid rgba(255,255,255,0.08); border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+    .card h1 { font-size: clamp(1.25rem, 1.1rem + 1.2vw, 2rem); margin: 0; }
+    .header { padding: 20px 20px 12px; border-bottom: 1px solid rgba(255,255,255,0.06); }
+    .sub { color: var(--muted); font-size: 0.95rem; line-height: 1.6; }
+    .body { padding: 20px; }
+    .grid { display:grid; gap: 14px; grid-template-columns: 1fr; }
+    @media (min-width: 820px) { .grid-2 { grid-template-columns: 1fr 1fr; } }
+    fieldset { border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 12px; }
+    legend { color: var(--muted); padding: 0 6px; }
+    .row { display:flex; align-items:center; gap: 10px; flex-wrap:wrap; justify-content:space-between; }
+    .q-label { font-weight: 600; }
+    .choices { display:flex; gap: 8px; flex-wrap:wrap; }
+    .chip { --c: rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.15); background: var(--c); color:var(--text); padding:10px 12px; border-radius: 999px; cursor:pointer; user-select:none; transition: .2s; font-size: 14px; display:inline-flex; align-items:center; gap:8px; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+    .chip[aria-checked="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(79,70,229,.25) inset; }
+    .chip input { position:absolute; opacity:0; width:0; height:0; pointer-events:none; }
+    .chip[aria-checked="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(79,70,229,.25) inset; }
+    .chip input { display:none; }
+    .chip[aria-checked="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(79,70,229,.25) inset; }
+    .chip input { display:none; }
+    .muted { color:var(--muted); }
+    .panel { background: var(--panel); border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:14px; }
+    .score { font-size: clamp(1.75rem, 1.3rem + 1.8vw, 2.6rem); font-weight:800; }
+    .badge { display:inline-flex; align-items:center; gap:8px; font-weight:700; padding:6px 10px; border-radius:999px; border:1px solid rgba(255,255,255,0.12); }
+    .b-ok { background: rgba(16,185,129,.12); border-color: rgba(16,185,129,.3); }
+    .b-warn { background: rgba(245,158,11,.12); border-color: rgba(245,158,11,.3); }
+    .b-bad { background: rgba(239,68,68,.12); border-color: rgba(239,68,68,.3); }
+    .toolbar { display:flex; gap:10px; flex-wrap:wrap; }
+    button, .btn { background: var(--accent); color: white; border: none; padding: 10px 14px; border-radius: 10px; font-weight: 700; cursor: pointer; }
+    .btn-ghost { background: transparent; border:1px solid rgba(255,255,255,0.18); color: var(--text); }
+    .foot { color:var(--muted); font-size:.9rem; line-height:1.6; }
+    .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+    .notes { font-size: .9rem; color: var(--muted); }
+    .impair { display:flex; gap:10px; flex-wrap:wrap; }
+    .impair label { display:flex; align-items:center; gap:8px; padding: 8px 12px; border:1px solid rgba(255,255,255,0.18); border-radius: 10px; cursor: pointer; }
+    .impair input { accent-color: var(--accent); }
+    .custom { display:grid; gap:6px; }
+    input[type="text"] { width:100%; padding:10px 12px; border-radius:10px; border:1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.06); color: var(--text);}    
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card" role="region" aria-label="GAD-7 自動採点">
+      <div class="header">
+        <h1>GAD-7 自動採点</h1>
+        <p class=\"sub\">過去2週間にわたって、次のような問題にどのくらい頻繁に悩まされましたか？<br>選択肢：全くない=0／数日=1／半分以上=2／ほとんど毎日=3。<br><small class=\"muted\">※このページは、あなたが提供した日本語版GAD-7をもとに項目を表示しています。合計点は0–21点。</small></p>
+      </div>
+      <div class="body">
+        <div class="grid grid-2" id="questions" aria-describedby="hint">
+          <!-- Questions will be injected here -->
+        </div>
+        <p id="hint" class="notes" style="margin-top:8px">配点：全くない=0 / 数日=1 / 半分以上=2 / ほとんど毎日=3</p>
+
+        <fieldset style="margin-top:16px">
+          <legend>機能障害（参考）</legend>
+          <div class="impair" role="radiogroup" aria-label="機能障害の程度">
+            <label><input type="radio" name="impair" value="0"> 全く困難でない</label>
+            <label><input type="radio" name="impair" value="1"> やや困難</label>
+            <label><input type="radio" name="impair" value="2"> 困難</label>
+            <label><input type="radio" name="impair" value="3"> 極端に困難</label>
+          </div>
+          <p class="notes">※この質問は合計点には含めません。</p>
+        </fieldset>
+
+        <div class="grid" style="margin-top:16px">
+          <div class="panel" id="result" aria-live="polite">
+            <div class="row" style="gap:16px; align-items: center;">
+              <div>
+                <div class="muted">合計点</div>
+                <div class="score" id="total">0</div>
+              </div>
+              <div>
+                <div class="muted">重症度の目安</div>
+                <div id="severity" class="badge b-ok">最小（0-4）</div>
+              </div>
+            </div>
+            <p class="notes" id="cutpoint" style="margin-top:10px">カットオフの目安：<strong>10点以上</strong>で不安症が疑われます（要臨床判断）。</p>
+          </div>
+        </div>
+
+        <div class="toolbar" style="margin-top:16px">
+          <button id="copy">結果をコピー</button>
+          <button id="print" class="btn-ghost">印刷 / PDF保存</button>
+          <button id="reset" class="btn-ghost">リセット</button>
+        </div>
+
+        <details style="margin-top:18px">
+          <summary>設問本文（任意でカスタマイズ）</summary>
+          <p class="notes">著作権のある設問文の直接掲載は避け、必要に応じて管理者が追記してください。ここで各項目のラベルを任意に設定できます（サイト内のみ保存）。</p>
+          <div class="grid grid-2" id="customLabels"></div>
+        </details>
+
+        <hr style="margin:22px 0; border: none; border-top:1px solid rgba(255,255,255,0.08)" />
+        <p class="foot">臨床の判断を置き換えるものではありません。緊急の症状がある場合は、早急に専門の医療機関へご相談ください。</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const choices = [
+      { label: '全くない', value: 0 },
+      { label: '数日', value: 1 },
+      { label: '半分以上', value: 2 },
+      { label: 'ほとんど毎日', value: 3 },
+    ];
+
+    const defaultLabels = [
+      '緊張感、不安感または神経過敏を感じる',
+      '心配することを止められない、または心配をコントロールできない',
+      'いろいろなことを心配しすぎる',
+      'くつろぐことが難しい',
+      'じっとしていることができないほど落ち着かない',
+      'いらいらしがちであり、怒りっぽい',
+      '何か恐ろしいことがおこるのではないかと恐れを感じる'
+    ];
+
+    const labels = JSON.parse(localStorage.getItem('gad7-labels')||'null') || defaultLabels.slice();
+
+    const qWrap = document.getElementById('questions');
+    const cWrap = document.getElementById('customLabels');
+
+    const state = Array(7).fill(0);
+
+    function renderQuestions(){
+      qWrap.innerHTML = '';
+      for(let i=0;i<7;i++){
+        const fs = document.createElement('fieldset');
+        const lg = document.createElement('legend');
+        lg.textContent = labels[i];
+        fs.appendChild(lg);
+
+        const row = document.createElement('div');
+        row.className = 'row';
+
+        const left = document.createElement('div');
+        left.className = 'q-label';
+        left.textContent = `Q${i+1}`;
+
+        const right = document.createElement('div');
+        right.className = 'choices';
+        // iOS の一部環境でラベル内の子要素タップが change に伝播しないケースのフォールバック
+        right.addEventListener('click', (e)=>{
+          const lbl = e.target.closest('label.chip');
+          if(!lbl) return;
+          const inp = lbl.querySelector('input[type="radio"]');
+          if(!inp) return;
+          if(!inp.checked){ inp.checked = true; state[i] = +inp.value; update(); }
+        }, { passive: true });
+        right.addEventListener('pointerdown', (e)=>{
+          const lbl = e.target.closest('label.chip');
+          if(!lbl) return;
+          const inp = lbl.querySelector('input[type="radio"]');
+          if(!inp) return;
+          // 予防的に pointerdown でも反映（iOSのクリック遅延/取りこぼし対策）
+          if(!inp.checked){ inp.checked = true; state[i] = +inp.value; update(); }
+        }, { passive: true });
+
+        choices.forEach((c)=>{
+          const lbl = document.createElement('label');
+          lbl.className = 'chip';
+
+          const inp = document.createElement('input');
+          inp.type = 'radio';
+          inp.name = `q${i}`; // ネイティブのラジオを使用（iOS Safari 対応）
+          inp.value = String(c.value);
+          inp.checked = state[i] === c.value;
+          inp.addEventListener('change', ()=>{
+            state[i] = +inp.value;
+            update();
+          }, { passive: true });
+
+          const span = document.createElement('span');
+          span.textContent = `${c.label}（${c.value}）`;
+
+          lbl.appendChild(inp);
+          lbl.appendChild(span);
+          right.appendChild(lbl);
+        });
+
+        row.appendChild(left);
+        row.appendChild(right);
+        fs.appendChild(row);
+        qWrap.appendChild(fs);
+      }
+    }
+
+    function renderCustom(){
+      cWrap.innerHTML = '';
+      for(let i=0;i<7;i++){
+        const div = document.createElement('div');
+        div.className = 'custom';
+        const lbl = document.createElement('label');
+        lbl.className = 'muted';
+        lbl.textContent = `Q${i+1} ラベル`;
+        const inp = document.createElement('input');
+        inp.type = 'text';
+        inp.value = labels[i];
+        inp.placeholder = `例：緊張感・不安感・神経過敏 など`;
+        inp.addEventListener('input', ()=>{
+          labels[i] = inp.value || defaultLabels[i];
+          localStorage.setItem('gad7-labels', JSON.stringify(labels));
+          renderQuestions();
+          update();
+        });
+        div.appendChild(lbl);
+        div.appendChild(inp);
+        cWrap.appendChild(div);
+      }
+    }
+
+    function severityBadge(total){
+      const sev = document.getElementById('severity');
+      sev.className = 'badge';
+      if(total <= 4){ sev.classList.add('b-ok'); sev.textContent = '最小（0-4）'; }
+      else if(total <= 9){ sev.classList.add('b-warn'); sev.textContent = '軽症（5-9）'; }
+      else if(total <= 14){ sev.classList.add('b-warn'); sev.textContent = '中等症（10-14）'; }
+      else { sev.classList.add('b-bad'); sev.textContent = '重症（15-21）'; }
+    }
+
+    function update(){
+      // radios visual refresh
+      document.querySelectorAll('.choices').forEach((wrap, i)=>{
+        wrap.querySelectorAll('label.chip').forEach((lbl)=>{
+          const inp = lbl.querySelector('input[type="radio"]');
+          const checked = state[i] === +inp.value;
+          lbl.setAttribute('aria-checked', checked ? 'true' : 'false');
+        });
+      });
+
+      const total = state.reduce((a,b)=>a+b,0);
+      document.getElementById('total').textContent = total;
+      severityBadge(total);
+
+      // update cutpoint line
+      const cut = document.getElementById('cutpoint');
+      cut.innerHTML = `カットオフの目安：<strong>10点以上</strong>で不安症が疑われます（要臨床判断）。`;
+    }
+
+    function copyResult(){
+      const impair = document.querySelector('input[name="impair"]:checked');
+      const impairTxt = impair? ['全く困難でない','やや困難','困難','極端に困難'][+impair.value] : '未入力';
+      const total = state.reduce((a,b)=>a+b,0);
+      const sevMap = total<=4? '最小' : total<=9? '軽症' : total<=14? '中等症' : '重症';
+      const lines = [
+        `GAD-7 合計: ${total}点（${sevMap}）`,
+        `機能障害: ${impairTxt}`,
+        '',
+        '内訳:',
+        ...state.map((v,i)=>`  Q${i+1}（${labels[i]}）: ${v}点`)
+      ];
+      navigator.clipboard.writeText(lines.join('\n')).then(()=>{
+        toast('結果をコピーしました');
+      });
+    }
+
+    function toast(msg){
+      const t = document.createElement('div');
+      t.textContent = msg; t.style.position='fixed'; t.style.bottom='18px'; t.style.left='50%'; t.style.transform='translateX(-50%)'; t.style.background='rgba(0,0,0,.7)'; t.style.color='#fff'; t.style.padding='10px 14px'; t.style.borderRadius='10px'; t.style.zIndex='9999'; t.style.backdropFilter='blur(6px)';
+      document.body.appendChild(t);
+      setTimeout(()=>t.remove(), 1600);
+    }
+
+    function resetAll(){
+      for(let i=0;i<state.length;i++) state[i]=0;
+      document.querySelectorAll('input[name="impair"]').forEach(i=> i.checked=false);
+      update(); renderQuestions();
+    }
+
+    document.getElementById('copy').addEventListener('click', copyResult);
+    document.getElementById('print').addEventListener('click', ()=> window.print());
+    document.getElementById('reset').addEventListener('click', resetAll);
+
+    renderQuestions();
+    renderCustom();
+    update();
+  </script>
+</body>
+</html>
